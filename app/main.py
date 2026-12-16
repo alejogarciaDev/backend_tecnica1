@@ -101,6 +101,7 @@ Base.metadata.create_all(bind=engine)
 @app.on_event("startup")
 def startup_db_checks():
     from sqlalchemy import text
+    import threading
     with engine.connect() as conn:
         try:
             conn.execute(text("ALTER TABLE whatsapp_logs ADD COLUMN IF NOT EXISTS school_id INTEGER;"))
@@ -111,6 +112,20 @@ def startup_db_checks():
                 conn.commit()
             except Exception:
                 pass
+
+    def _bg_supabase_sync():
+        try:
+            from app.core.database import SessionLocal
+            from app.core.supabase_sync import sync_all_users_to_supabase
+            db = SessionLocal()
+            try:
+                sync_all_users_to_supabase(db)
+            finally:
+                db.close()
+        except Exception as e:
+            print(f"Background Supabase sync failed (non-fatal): {e}")
+
+    threading.Thread(target=_bg_supabase_sync, daemon=True).start()
 
 @app.get("/health")
 def health():

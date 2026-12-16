@@ -85,3 +85,12 @@ def update_user(
                 detail="No autorizado. Solo los Súper Administradores pueden asignar el rol Superadministrador."
             )
     return service.update_user(db, user_id, data)
+
+
+@router.post("/sync-supabase")
+def sync_users_to_supabase(
+    db: Session = Depends(get_db),
+    _ = Depends(require_permission("users.update")),
+):
+    from app.core.supabase_sync import sync_all_users_to_supabase
+    return sync_all_users_to_supabase(db)
