@@ -52,12 +52,13 @@ def create_user(db: Session, data: schemas.UserCreate):
     if exist_user:
         raise HTTPException(status_code=400, detail=f"El correo '{data.email}' ya está registrado en el sistema.")
 
-    # 2. Validar DNI duplicado si se ingresó
-    if data.dni and str(data.dni).strip():
-        dni_clean = str(data.dni).strip()
-        exist_dni = db.query(User).filter(User.dni == dni_clean).first()
-        if exist_dni:
-            raise HTTPException(status_code=400, detail=f"El DNI '{dni_clean}' ya pertenece a otro usuario registrado.")
+    # 2. Validar DNI obligatorio y sin duplicados
+    if not data.dni or not str(data.dni).strip():
+        raise HTTPException(status_code=400, detail="El número de DNI es obligatorio para crear un usuario.")
+    dni_clean = str(data.dni).strip()
+    exist_dni = db.query(User).filter(User.dni == dni_clean).first()
+    if exist_dni:
+        raise HTTPException(status_code=400, detail=f"El DNI '{dni_clean}' ya pertenece a otro usuario registrado.")
 
     # 3. Validar Rol
     role = db.query(Role).filter(Role.id == data.role_id).first()
