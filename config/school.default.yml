@@ -52,6 +52,9 @@ school:
     - name: secretaria
       label: "Secretaría"
       permissions: ["alumnos.*", "secretaria.*", "cursos.*", "users.list", "archivos.*", "reportes.*"]
+    - name: jefe_taller
+      label: "Jefe de Taller"
+      permissions: ["users.list", "profesores.*", "categories.*", "loans.*", "orders.*", "cursos.list", "materias.list"]
   dashboards:
     - id: admin
       label: "Panel Admin"
@@ -85,6 +88,10 @@ school:
       label: "Panel Secretaría"
       url: "dashboard_secretaria.html"
       roles: ["secretaria", "superadmin"]
+    - id: jefe_taller
+      label: "Panel Jefe de Taller"
+      url: "dashboard_jefe_taller.html"
+      roles: ["jefe_taller", "admin", "superadmin"]
   files:
     max_size_mb: 100
     allowed_types:

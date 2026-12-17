@@ -152,6 +152,8 @@ def create_user(db: Session, data: schemas.UserCreate):
             default_dash = ["secretaria", "ofalumnos", "perfil"]
         elif role_name == "oficina_alumnos":
             default_dash = ["ofalumnos", "perfil"]
+        elif role_name == "jefe_taller":
+            default_dash = ["jefe_taller", "perfil"]
         elif role_name == "alumno":
             default_dash = ["alumno", "perfil"]
         _sync_user_dashboards(db, user, default_dash)

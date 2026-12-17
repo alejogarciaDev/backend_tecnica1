@@ -113,6 +113,30 @@ def startup_db_checks():
             except Exception:
                 pass
 
+    # Asegurar que el rol jefe_taller exista en BD aunque ya haya sido aprovisionada
+    try:
+        from app.core.database import SessionLocal
+        from app.modules.users.roles.models import Role
+        from app.modules.users.permissions.models import Permission
+        db_init = SessionLocal()
+        try:
+            if not db_init.query(Role).filter(Role.name == "jefe_taller").first():
+                jt_role = Role(name="jefe_taller")
+                db_init.add(jt_role)
+                db_init.flush()
+                for p_name in ["users.list", "profesores.*", "categories.*", "loans.*", "orders.*", "cursos.list", "materias.list", "dashboard:jefe_taller"]:
+                    p_obj = db_init.query(Permission).filter(Permission.name == p_name).first()
+                    if not p_obj:
+                        p_obj = Permission(name=p_name)
+                        db_init.add(p_obj)
+                        db_init.flush()
+                    jt_role.permissions.append(p_obj)
+                db_init.commit()
+        finally:
+            db_init.close()
+    except Exception as e:
+        print(f"Aviso al inicializar rol jefe_taller: {e}")
+
     def _bg_supabase_sync():
         try:
             from app.core.database import SessionLocal
