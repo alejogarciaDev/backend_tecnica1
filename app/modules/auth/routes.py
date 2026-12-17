@@ -58,6 +58,32 @@ def reset_ip_rate_limit(ip: str):
     if ip in _lockouts:
         del _lockouts[ip]
 
+def _check_alumno_access_allowed(db, user):
+    if user.account_status == "BLOQUEADA":
+        raise HTTPException(
+            status_code=403,
+            detail="Tu cuenta institucional se encuentra BLOQUEADA. Por favor contactate con Secretaría."
+        )
+    if user.role and user.role.name == "alumno":
+        from app.modules.academico.alumnos.models import Alumno
+        alumno = db.query(Alumno).filter(Alumno.user_id == user.id).first()
+        if not alumno and user.dni:
+            alumno = db.query(Alumno).filter(Alumno.dni == user.dni).first()
+        if alumno:
+            est_acad = (alumno.estado_academico or "").strip().upper()
+            est = (alumno.estado or "").strip().lower()
+            if est_acad == "DADO_DE_BAJA":
+                raise HTTPException(
+                    status_code=403,
+                    detail="El alumno figura DADO DE BAJA en la institución. El acceso a los servicios académicos está restringido."
+                )
+            if est_acad in ("EGRESADO", "EX_ALUMNO", "EX-ALUMNO", "EX ALUMNO") or est in ("egresado", "ex-alumno", "ex alumno", "ex_alumno", "inactivo"):
+                raise HTTPException(
+                    status_code=403,
+                    detail="Los ex alumnos no tienen acceso habilitado al sistema."
+                )
+
+
 class LoginRequest(BaseModel):
     email: str
     password: str
@@ -105,24 +131,8 @@ def login(data: LoginRequest, request: Request, db: Session = Depends(get_db)):
         user.password = hash_password(data.password)
         db.commit()
 
-    # 5. Comprobar bloqueo o baja de cuenta
-    if user.account_status == "BLOQUEADA":
-        raise HTTPException(
-            status_code=403, 
-            detail="Tu cuenta institucional se encuentra BLOQUEADA. Por favor contactate con Secretaría."
-        )
-
-    # Si es alumno, verificar que no esté dado de baja
-    if user.role and user.role.name == "alumno":
-        from app.modules.academico.alumnos.models import Alumno
-        alumno = db.query(Alumno).filter(Alumno.user_id == user.id).first()
-        if not alumno and user.dni:
-            alumno = db.query(Alumno).filter(Alumno.dni == user.dni).first()
-        if alumno and alumno.estado_academico == "DADO_DE_BAJA":
-            raise HTTPException(
-                status_code=403,
-                detail="El alumno figura DADO DE BAJA en la institución. El acceso a los servicios académicos está restringido."
-            )
+    # 5. Comprobar bloqueo o baja/ex-alumno de cuenta
+    _check_alumno_access_allowed(db, user)
 
     role_name = user.role.name if user.role else None
     token = create_access_token({"sub": str(user.id), "role": user.role_id, "role_name": role_name})
@@ -169,6 +179,7 @@ def login_token(request: Request, form_data: OAuth2PasswordRequestForm = Depends
         raise HTTPException(status_code=401, detail="Contraseña incorrecta")
             
     reset_ip_rate_limit(client_ip)
+    _check_alumno_access_allowed(db, user)
     role_name = user.role.name if user.role else None
     token = create_access_token({"sub": str(user.id), "role": user.role_id, "role_name": role_name})
     return {"access_token": token, "token_type": "bearer"}

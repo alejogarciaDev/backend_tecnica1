@@ -69,6 +69,17 @@ def create_user(db: Session, data: schemas.UserCreate):
 
     role_name = role.name if role else "alumno"
 
+    if role_name == "alumno" and data.dni and str(data.dni).strip():
+        alum_chk = db.query(Alumno).filter(Alumno.dni == str(data.dni).strip()).first()
+        if alum_chk:
+            est = (alum_chk.estado or "").strip().lower()
+            est_acad = (alum_chk.estado_academico or "").strip().upper()
+            if est in ("egresado", "ex-alumno", "ex alumno", "ex_alumno") or est_acad in ("EGRESADO", "EX_ALUMNO", "EX-ALUMNO", "EX ALUMNO", "DADO_DE_BAJA"):
+                raise HTTPException(
+                    status_code=400,
+                    detail="El alumno figura como Ex-Alumno / Egresado y no puede tener acceso al sistema."
+                )
+
     cfg = get_school_config()
     school = db.query(School).filter((School.domain == cfg.domain) | (School.name == cfg.name)).first()
     if not school:

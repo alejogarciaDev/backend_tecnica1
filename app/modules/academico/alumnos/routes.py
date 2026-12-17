@@ -309,6 +309,34 @@ def get_alumno(dni: str, db: Session = Depends(get_db), current_user = Depends(g
         raise HTTPException(status_code=404, detail=f"No se encontró ningún alumno registrado con DNI o ID '{dni_clean}'")
     return format_alumno_detail(alumno, db)
 
+def _sync_ex_alumno_access(db: Session, alumno: Alumno):
+    est = (alumno.estado or "").strip().lower()
+    est_acad = (alumno.estado_academico or "").strip().upper()
+    is_ex = est in ("egresado", "ex-alumno", "ex alumno", "ex_alumno", "dado de baja", "dado_de_baja") or est_acad in ("EGRESADO", "EX_ALUMNO", "EX-ALUMNO", "EX ALUMNO", "DADO_DE_BAJA")
+
+    if is_ex and est_acad not in ("EGRESADO", "DADO_DE_BAJA"):
+        alumno.estado_academico = "EGRESADO"
+
+    from app.modules.users.users.models import User
+    user_obj = alumno.user
+    if not user_obj and alumno.user_id:
+        user_obj = db.query(User).filter(User.id == alumno.user_id).first()
+    if not user_obj and alumno.dni:
+        user_obj = db.query(User).filter(User.dni == alumno.dni).first()
+
+    if user_obj:
+        if is_ex:
+            user_obj.account_status = "BLOQUEADA"
+            try:
+                from app.core.supabase_sync import delete_supabase_user
+                delete_supabase_user(supabase_uid=user_obj.supabase_uid, email=user_obj.email)
+            except Exception as e:
+                print(f"Aviso al revocar acceso en Supabase para ex-alumno: {e}")
+        elif est in ("activo", "regular") and est_acad in ("REGULAR", "PROMOCIONADO", "REPITENTE", "ACTIVO"):
+            if user_obj.account_status == "BLOQUEADA":
+                user_obj.account_status = "ACTIVA"
+
+
 @router.post("/")
 def create_alumno(data: AlumnoCreate, db: Session = Depends(get_db), current_user = Depends(get_current_user_db)):
     dni_clean = str(data.dni).strip()
@@ -362,6 +390,7 @@ def create_alumno(data: AlumnoCreate, db: Session = Depends(get_db), current_use
         db.add(AlumnoHistorial(alumno_id=alumno.id, anio=h.anio, curso=h.curso, repitio=h.repitio, observaciones=h.observaciones))
     for f in data.familiares:
         db.add(FamiliarTutor(alumno_id=alumno.id, nombre=f.nombre, apellido=f.apellido, telefono=f.telefono, relacion=f.relacion))
+    _sync_ex_alumno_access(db, alumno)
     db.commit()
     db.refresh(alumno)
     return format_alumno_detail(alumno, db)
@@ -464,6 +493,7 @@ def update_alumno(alumno_id: str, data: AlumnoUpdate, db: Session = Depends(get_
         for f in data.familiares:
             db.add(FamiliarTutor(alumno_id=alumno.id, nombre=f.nombre, apellido=f.apellido, telefono=f.telefono, relacion=f.relacion))
 
+    _sync_ex_alumno_access(db, alumno)
     db.commit()
     db.refresh(alumno)
     return format_alumno_detail(alumno, db)
