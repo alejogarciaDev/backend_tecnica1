@@ -148,8 +148,10 @@ def create_user(db: Session, data: schemas.UserCreate):
             default_dash = ["panol", "perfil"]
         elif role_name in ("bibliotecario", "biblioteca"):
             default_dash = ["biblioteca", "perfil"]
-        elif role_name in ("secretaria", "oficina_alumnos"):
+        elif role_name == "secretaria":
             default_dash = ["secretaria", "ofalumnos", "perfil"]
+        elif role_name == "oficina_alumnos":
+            default_dash = ["ofalumnos", "perfil"]
         elif role_name == "alumno":
             default_dash = ["alumno", "perfil"]
         _sync_user_dashboards(db, user, default_dash)
@@ -305,8 +307,8 @@ def update_user(db: Session, user_id: int, data: schemas.UserUpdate):
             if data.tipo is not None:
                 profesor.tipo = data.tipo
 
-    # Auto-update Alumno on update_user
-    if (role and role.name == "alumno") or data.dni is not None:
+    # Auto-update Alumno on update_user ONLY if role is explicitly 'alumno'
+    if role and role.name == "alumno":
         dni_val = data.dni or user.dni or f"A-{user.id}"
         alumno = db.query(Alumno).filter(Alumno.user_id == user.id).first()
         if not alumno and dni_val:
